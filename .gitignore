@@ -1,0 +1,16 @@
+venv
+.env
+__pycache__/
+*.pyc
+.DS_Store
+.idea/
+.vscode/
+*.log
+coverage/
+dist/
+build/
+*.egg-info/
+.ipynb_checkpoints/
+.envrc
+*.sqlite3
+*.db
