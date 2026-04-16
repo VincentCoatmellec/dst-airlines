@@ -1,14 +1,12 @@
-# config/paths.py
-import os
+from pathlib import Path
 
-# Chemins relatifs à la racine du projet
-BASE_DIR = os.path.dirname(os.path.dirname(
-    os.path.dirname(os.path.abspath(__file__))))
+# Define the base directory of the project
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
-# Exemple de chemins
-DATA_DIR = os.path.join(BASE_DIR, "data")
-RAW_DATA_DIR = os.path.join(DATA_DIR, "raw")
-PROCESSED_DATA_DIR = os.path.join(DATA_DIR, "processed")
+# Define the data directories
+DATA_DIR = BASE_DIR / "data"
+RAW_DATA_DIR = DATA_DIR / "raw"
+PROCESSED_DATA_DIR = DATA_DIR / "processed"
 
 
 if __name__ == "__main__":
