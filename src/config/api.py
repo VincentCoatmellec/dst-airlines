@@ -1,10 +1,9 @@
 # API configuration module
 
 from dotenv import load_dotenv
-from paths import ENV_FILE
 import os
 
-load_dotenv(dotenv_path=ENV_FILE)
+load_dotenv()
 
 
 class APIConfig:
