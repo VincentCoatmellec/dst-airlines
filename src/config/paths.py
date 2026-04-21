@@ -1,3 +1,5 @@
+# This module defines the paths used in the project
+
 from pathlib import Path
 
 # Define the base directory of the project

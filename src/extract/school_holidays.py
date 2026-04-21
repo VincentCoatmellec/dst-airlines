@@ -1,9 +1,10 @@
 import requests
 import pandas as pd
-from src.config.paths import RAW_DATA_DIR  
-from src.etl.utils.file_utils import save_csv  
+from src.config.paths import RAW_DATA_DIR
+from utils.file_utils import save_csv
 
 url = "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records"
+
 
 def extract_school_holidays(file_name: str = "school_holidays.csv") -> pd.DataFrame:
     """Récupère les vacances scolaires et les sauvegarde en CSV."""

@@ -1,13 +1,13 @@
 import requests
 import time
-from src.config.urls import APIUrls
+from src.config.urls import URLS
 from src.config.api import APIConfig
-from src.etl.utils.file_utils import save_json
+from utils.file_utils import save_json
 from src.config.paths import RAW_DATA_DIR
 
 
 def fetch_flights(start_date: str, end_date: str) -> dict:
-    url = APIUrls.FLIGHTS_STATUS_URL
+    url = URLS["meteostat"]["hourly_weather"]
     destinations = ["NCE", "LIS"]
     all_flights_data = {}
 
