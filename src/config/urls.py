@@ -5,6 +5,12 @@ URLS = {
     },
     "meteostat": {
         "hourly_weather": "https://meteostat.p.rapidapi.com/point/hourly"
+    },
+    "public_holidays": {
+        "france" : "https://etalab.github.io/jours-feries-france-data/json/metropole.json" 
+    },
+    "school_holidays": {
+        "france": "https://data.education.gouv.fr/api/v2/catalog/datasets/fr-en-calendrier-scolaire/records?limit=1000&offset=0&sort=-fields.start_date"
     }
 }
 
