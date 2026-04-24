@@ -8,4 +8,4 @@ from src.extract.weather import WeatherExtractor
 
 if __name__ == "__main__":
     StationExtractor().insert_station(StationExtractor.CDG)
-    WeatherExtractor().fetch_historical("2025-01-01", "2025-12-31")
+    WeatherExtractor().fetch_historical("2026-01-01", "2026-04-23")

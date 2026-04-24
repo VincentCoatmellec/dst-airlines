@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from extract.base_extractor import BaseExtractor
+from src.extract.base_extractor import BaseExtractor
 from src.config.urls import URLS
 from src.config.api import APIConfig
 from src.models.weather import RawWeather
