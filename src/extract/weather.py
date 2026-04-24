@@ -3,6 +3,8 @@ import logging
 import time
 from datetime import datetime, timedelta
 
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
 from extract.base_extractor import BaseExtractor
 from src.config.urls import URLS
 from src.config.api import APIConfig
@@ -70,48 +72,41 @@ class WeatherExtractor(BaseExtractor):
         self.fetch_historical(start_date=yesterday, end_date=yesterday)
 
     def _insert_records(self, records: list) -> None:
-        """Insert the records into PostgreSQL.
+        """Insert weather records into PostgreSQL, ignoring duplicates based on time.
 
         Args:
-            records: List of weather records
+            records: List of weather records to insert
         """
         session = self.SessionLocal()
         try:
             inserted = 0
-            skipped = 0
 
             for record in records:
-                exists = session.query(RawWeather).filter_by(
-                    time=record["time"]
-                ).first()
+                stmt = pg_insert(RawWeather).values(
+                    station_id=self.STATION_ID,
+                    time=record.get("time"),
+                    temp=record.get("temp"),
+                    dwpt=record.get("dwpt"),
+                    rhum=record.get("rhum"),
+                    prcp=record.get("prcp"),
+                    snow=record.get("snow"),
+                    wdir=record.get("wdir"),
+                    wspd=record.get("wspd"),
+                    wpgt=record.get("wpgt"),
+                    pres=record.get("pres"),
+                    tsun=record.get("tsun"),
+                    coco=record.get("coco")
+                ).on_conflict_do_nothing(index_elements=["time"])
 
-                if not exists:
-                    weather = RawWeather(
-                        station_id=self.STATION_ID,
-                        time=record.get("time"),
-                        temp=record.get("temp"),
-                        dwpt=record.get("dwpt"),
-                        rhum=record.get("rhum"),
-                        prcp=record.get("prcp"),
-                        snow=record.get("snow"),
-                        wdir=record.get("wdir"),
-                        wspd=record.get("wspd"),
-                        wpgt=record.get("wpgt"),
-                        pres=record.get("pres"),
-                        tsun=record.get("tsun"),
-                        coco=record.get("coco")
-                    )
-                    session.add(weather)
-                    inserted += 1
-                else:
-                    skipped += 1
+                session.execute(stmt)
+                inserted += 1
 
             session.commit()
-            logger.info(f"{inserted} inserted, {skipped} already exist")
+            logger.info(f"{inserted} records inserted into RawWeather")
 
         except Exception as e:
             session.rollback()
-            logger.error(f"Error inserting records: {e}")
+            logger.error(f"Error inserting records : {e}")
             raise
         finally:
             session.close()
