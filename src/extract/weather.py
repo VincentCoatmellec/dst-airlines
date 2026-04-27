@@ -42,7 +42,7 @@ class WeatherExtractor(BaseExtractor):
         end = datetime.strptime(end_date, "%Y-%m-%d")
         current = start
 
-        while current < end:
+        while current <= end:
             chunk_end = min(current + timedelta(days=29), end)
 
             logger.info(
