@@ -5,5 +5,5 @@ if __name__ == "__main__":
     extractor = FlightsExtractor()
     extractor.fetch_historical(
         start_date=Settings.FLIGHTS_HISTORY_START,
-        end_date="2025-12-21"
+        end_date="2026-04-29"
     )
