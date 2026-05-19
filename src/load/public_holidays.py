@@ -5,6 +5,9 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from src.config.database import db
 from src.models.public_holidays import PublicHolidays
 
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s - %(levelname)s - %(message)s")
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,4 +54,5 @@ class PublicHolidayLoader:
 
             session.commit()
 
-        logger.info(f"Public holidays load completed: {inserted}/{total} rows inserted")
+        logger.info(
+            f"Public holidays load completed: {inserted}/{total} rows inserted")
