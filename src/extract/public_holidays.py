@@ -1,6 +1,6 @@
 import requests
 import pandas as pd
-from src.config.urls import URLS
+
 
 def extract_public_holidays(url: str) -> pd.DataFrame:
     """Extract and format public holidays data from a JSON API.
@@ -36,4 +36,3 @@ def extract_public_holidays(url: str) -> pd.DataFrame:
     df["is_holiday"] = 1
 
     return df
-

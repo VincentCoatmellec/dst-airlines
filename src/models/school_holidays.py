@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Date, Integer
+from sqlalchemy import Column, String, Date, Integer, UniqueConstraint
 from src.config.database import Base
 
 
@@ -13,6 +13,10 @@ class SchoolHolidays(Base):
     location = Column(String, nullable=True)
     zones = Column(String, nullable=True)
     school_year = Column(String, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("description", "start_date", "end_date"),
+    )
 
     def __repr__(self):
         return f"<SchoolHolidays(description={self.description}, start={self.start_date}, end={self.end_date})>"
