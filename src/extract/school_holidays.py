@@ -1,11 +1,11 @@
 import requests
 import pandas as pd
-from src.config.urls import URLS
 
 
 def extract_school_holidays(url: str) -> pd.DataFrame:
     """
-    Extract raw school holidays data from an API.
+    Extract raw school holidays data from an API. 
+    Supports pagination to retrieve all records.
 
     Parameters
     ----------
@@ -17,11 +17,25 @@ def extract_school_holidays(url: str) -> pd.DataFrame:
     pd.DataFrame
         Raw DataFrame containing school holidays data (no transformation applied).
     """
-    response = requests.get(url, timeout=10)
-    response.raise_for_status()
-    data = response.json()
+    all_records = []
+    offset = 0
+    limit = 100
 
-    return pd.DataFrame(data["results"])
+    while True:
+        paginated_url = f"{url}&limit={limit}&offset={offset}"
+        response = requests.get(paginated_url, timeout=10)
+        response.raise_for_status()
+        data = response.json()
+
+        records = [item["record"]["fields"] for item in data["records"]]
+        all_records.extend(records)
+
+        if offset + limit >= data["total_count"]:
+            break
+
+        offset += limit
+
+    return pd.DataFrame(all_records)
 
 
 def transform_school_holidays(df: pd.DataFrame) -> pd.DataFrame:
@@ -41,11 +55,10 @@ def transform_school_holidays(df: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         Cleaned DataFrame with standardized column names and types.
     """
+    # Garde uniquement Paris (CDG)
+    df = df[df["location"] == "Paris"].copy()
+
     df = df.rename(columns={
-        "start_date": "start_date",
-        "end_date": "end_date",
-        "location": "location",
-        "zones": "zones",
         "annee_scolaire": "school_year"
     })
 

@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from contextlib import contextmanager
 
 load_dotenv()
 
@@ -34,6 +35,7 @@ class Database:
         self.engine = create_engine(self.config.database_url)
         self.SessionLocal = sessionmaker(bind=self.engine)
 
+    @contextmanager
     def get_session(self):
         """ Get a new database session.
         A yield-based context manager that provides a transactional 
