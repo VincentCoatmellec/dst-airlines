@@ -1,0 +1,89 @@
+with flights as (
+    select * from {{ ref('stg_flights') }}
+),
+
+weather as (
+    select * from {{ ref('stg_weather') }}
+),
+
+public_holidays as (
+    select * from {{ ref('stg_public_holidays') }}
+),
+
+school_holidays as (
+    select * from {{ ref('stg_school_holidays') }}
+),
+
+final as (
+    select
+        -- Identifiers
+        f.id,
+        f.flight_number,
+        f.flight_schedule_date,
+        f.haul,
+        f.origin,
+        f.destination,
+        f.aircraft_type_code,
+        f.aircraft_registration,
+        f.service_type,
+
+        -- Time features
+        f.scheduled_departure,
+        f.scheduled_hour,
+        f.day_of_week,
+        f.month,
+        f.year,
+
+        -- Previous rotation
+        f.previous_flight_id,
+        coalesce(prev_f.departure_delay_min, 0) as previous_flight_delay_min,
+        case when prev_f.id is not null then 1 else 0 end as previous_flight_known,
+
+        -- Weather at departure time
+        w.temp,
+        w.rhum,
+        w.prcp,
+        w.wspd,
+        w.wpgt,
+        w.pres,
+        w.coco,
+        w.is_snow,
+        w.is_fog,
+        w.is_storm,
+        w.is_strong_wind,
+        w.is_heavy_rain,
+
+        -- Public holidays
+        case when ph.date is not null then 1 else 0 end as is_public_holiday,
+        ph.nom as public_holiday_name,
+
+        -- School holidays
+        case when sh.description is not null then 1 else 0 end as is_school_holiday,
+        sh.description as school_holiday_name,
+        sh.duration_days as school_holiday_duration,
+
+        -- Target
+        f.departure_delay_min,
+        f.is_delayed
+
+    from flights f
+
+    -- Weather join on scheduled departure hour
+    left join weather w
+        on date_trunc('hour', f.scheduled_departure) = w.time
+
+    -- Public holidays join on flight schedule date
+    left join public_holidays ph
+        on f.flight_schedule_date = ph.date
+
+    -- School holidays join on flight schedule date falling within holiday period
+    left join school_holidays sh
+        on f.flight_schedule_date between sh.start_date and sh.end_date
+
+    -- Previous flight join to get previous flight delay
+    left join flights prev_f
+        on f.previous_flight_id = prev_f.id
+)
+
+select * from final
+order by flight_schedule_date desc
