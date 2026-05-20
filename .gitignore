@@ -15,4 +15,4 @@ build/
 *.sqlite3
 *.db
 data/
-tests/
+/tests/
