@@ -1,9 +1,33 @@
+from datetime import datetime, timedelta
+from sqlalchemy import text
 from src.extract.flights import FlightsExtractor
-from src.config.settings import Settings
+from src.config.database import db
 
 if __name__ == "__main__":
-    extractor = FlightsExtractor()
-    extractor.fetch_historical(
-        start_date=Settings.FLIGHTS_HISTORY_START,
-        end_date="2026-04-29"
-    )
+    # Get the last flight schedule date for origin 'CDG' from the database
+    session = db.SessionLocal()
+    try:
+        result = session.execute(
+            text("SELECT MAX(flight_schedule_date) FROM raw_flights WHERE origin = 'CDG'")
+        ).scalar()
+    finally:
+        session.close()
+
+    if result is None or result < datetime.strptime("2026-01-11", "%Y-%m-%d").date():
+        start_date = "2026-01-11"
+    else:
+        start_date = (result + timedelta(days=1)).strftime("%Y-%m-%d")
+
+    end_date = (datetime.strptime(start_date, "%Y-%m-%d") +
+                timedelta(days=10)).strftime("%Y-%m-%d")
+
+    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    if end_date > yesterday:
+        end_date = yesterday
+
+    if start_date > yesterday:
+        print("Historical data is already up to date. No new data to load.")
+    else:
+        print(f"Loading data from {start_date} to {end_date}")
+        extractor = FlightsExtractor()
+        extractor.fetch_historical(start_date=start_date, end_date=end_date)

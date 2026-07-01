@@ -1,5 +1,10 @@
 with flights as (
     select * from {{ ref('stg_flights') }}
+    where destination in ('LHR', 'NCE', 'LIS')
+),
+
+all_flights as (
+    select * from {{ ref('stg_flights') }}
 ),
 
 weather as (
@@ -81,7 +86,7 @@ final as (
         on f.flight_schedule_date between sh.start_date and sh.end_date
 
     -- Previous flight join to get previous flight delay
-    left join flights prev_f
+    left join all_flights prev_f
         on f.previous_flight_id = prev_f.id
 )
 

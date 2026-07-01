@@ -29,13 +29,6 @@ class FlightsExtractor(BaseExtractor):
         }
 
     def fetch_historical(self, start_date: str, end_date: str) -> None:
-        """ Fetch historical flight data for CDG airport between start_date and end_date,
-        and insert into PostgreSQL.
-
-        Args:
-            start_date (str): Start date (YYYY-MM-DD)
-            end_date (str): End date (YYYY-MM-DD)
-        """
         start = datetime.strptime(start_date, "%Y-%m-%d")
         end = datetime.strptime(end_date, "%Y-%m-%d")
         current = start
@@ -43,15 +36,11 @@ class FlightsExtractor(BaseExtractor):
         while current <= end:
             date_str = current.strftime("%Y-%m-%d")
             logger.info(f"Fetching flights for {date_str}")
-
-            for destination in Settings.DESTINATIONS:
-                logger.info(f"Destination : {destination}")
-                self._fetch_and_insert(
-                    start_range=f"{date_str}T00:00:00.000Z",
-                    end_range=f"{date_str}T23:59:59.000Z",
-                    destination=destination
-                )
-
+            self._fetch_and_insert(
+                start_range=f"{date_str}T00:00:00.000Z",
+                end_range=f"{date_str}T23:59:59.000Z"
+            )
+            time.sleep(1)
             current += timedelta(days=1)
 
     def fetch_daily(self) -> None:
@@ -60,47 +49,40 @@ class FlightsExtractor(BaseExtractor):
         logger.info(f"Fetching flights for yesterday : {yesterday}")
         self.fetch_historical(start_date=yesterday, end_date=yesterday)
 
-    def _fetch_and_insert(self, start_range: str, end_range: str, destination: str) -> None:
-        """ Fetch flight data from Air France API for a given date range 
-        and destination, then insert into PostgreSQL.
-
-        Args:
-            start_range (str): Start datetime in ISO format (YYYY-MM-DDTHH:MM:SS.sssZ)
-            end_range (str): End datetime in ISO format (YYYY-MM-DDTHH:MM:SS.sssZ)
-            destination (str): Destination airport code
-        """
-        page_number = 0
+    def _fetch_and_insert(self, start_range: str, end_range: str) -> None:
         total_inserted = 0
 
-        while True:
-            params = {
-                "startRange": start_range,
-                "endRange": end_range,
-                "origin": Settings.ORIGIN,
-                "destination": destination,
-                "carrierCode": Settings.CARRIER_CODE,
-                "movementType": "D",
-                "pageNumber": page_number,
-                "pageSize": 100
-            }
+        for cdg_role in ["origin", "destination"]:
+            page_number = 0
 
-            data = self.fetch(URLS["air_france"]["flights_status"], params)
-            flights = data.get("operationalFlights", [])
-            page_info = data.get("page", {})
+            while True:
+                params = {
+                    "startRange": start_range,
+                    "endRange": end_range,
+                    cdg_role: Settings.ORIGIN,
+                    "carrierCode": Settings.CARRIER_CODE,
+                    "pageNumber": page_number,
+                    "pageSize": 100
+                }
 
-            logger.info(f"{len(flights)} flights for page {page_number}")
-            inserted = self._insert_records(flights)
-            total_inserted += inserted
+                data = self.fetch(URLS["air_france"]["flights_status"], params)
+                flights = data.get("operationalFlights", [])
+                page_info = data.get("page", {})
 
-            if page_number >= page_info.get("totalPages", 1) - 1:
-                break
+                logger.info(
+                    f"[{cdg_role}] {len(flights)} flights for page {page_number}")
+                inserted = self._insert_records(flights)
+                total_inserted += inserted
 
-            page_number += 1
-            time.sleep(1)  # Sleep to respect API rate limits
+                if page_number >= page_info.get("totalPages", 1) - 1:
+                    break
 
-        time.sleep(1)  # Sleep to respect API rate limits
-        logger.info(
-            f"Total flights inserted for {destination} : {total_inserted}")
+                page_number += 1
+                time.sleep(1)
+
+            time.sleep(1)
+
+        logger.info(f"Total flights inserted : {total_inserted}")
 
     def _parse_flight(self, flight: dict) -> dict:
         """ Parse raw flight data from Air France API 
