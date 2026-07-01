@@ -36,44 +36,54 @@ renamed as (
         leg_status_public,
         completion_percentage,
 
-        -- Departure delay in minutes (negative if early, positive if late)
+        -- Departure delay in minutes (handle PTxHyM, PTxH, PTyM, negative)
         case
-            when departure_delay ~ '^PT-?[0-9]+M$'
-            then cast(
-                regexp_replace(departure_delay, 'PT(-?)([0-9]+)M', '\1\2')
-                as integer
-            )
-            else 0
+            when departure_delay is null then 0
+            else
+                coalesce(
+                    (regexp_match(departure_delay, 'PT(-?)([0-9]+)H'))[2]::int
+                    * case when departure_delay like 'PT-%' then -60 else 60 end,
+                    0
+                )
+                +
+                coalesce(
+                    (regexp_match(departure_delay, '([0-9]+)M'))[1]::int
+                    * case when departure_delay like 'PT-%' then -1 else 1 end,
+                    0
+                )
         end as departure_delay_min,
 
-        -- Arrival delay in minutes (negative if early, positive if late)
+        -- Arrival delay in minutes (handle PTxHyM, PTxH, PTyM, negative)
         case
-            when arrival_delay ~ '^PT-?[0-9]+M$'
-            then cast(
-                regexp_replace(arrival_delay, 'PT(-?)([0-9]+)M', '\1\2')
-                as integer
-            )
-            else 0
+            when arrival_delay is null then 0
+            else
+                coalesce(
+                    (regexp_match(arrival_delay, 'PT(-?)([0-9]+)H'))[2]::int
+                    * case when arrival_delay like 'PT-%' then -60 else 60 end,
+                    0
+                )
+                +
+                coalesce(
+                    (regexp_match(arrival_delay, '([0-9]+)M'))[1]::int
+                    * case when arrival_delay like 'PT-%' then -1 else 1 end,
+                    0
+                )
         end as arrival_delay_min,
 
         -- Time features
         extract(hour from scheduled_departure)   as scheduled_hour,
         extract(dow from scheduled_departure)    as day_of_week,
         extract(month from flight_schedule_date) as month,
-        extract(year from flight_schedule_date)  as year,
-
-        -- Binary target variable: 1 if departure delay >= 15 minutes, else 0
-        case
-            when departure_delay ~ '^PT-?[0-9]+M$'
-            and cast(
-                regexp_replace(departure_delay, 'PT(-?)([0-9]+)M', '\1\2')
-                as integer
-            ) >= 15
-            then 1
-            else 0
-        end as is_delayed
+        extract(year from flight_schedule_date)  as year
 
     from source
+),
+
+final as (
+    select
+        *,
+        case when departure_delay_min >= 15 then 1 else 0 end as is_delayed
+    from renamed
 )
 
-select * from renamed
+select * from final
