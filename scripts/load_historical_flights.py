@@ -19,7 +19,7 @@ if __name__ == "__main__":
         start_date = (result + timedelta(days=1)).strftime("%Y-%m-%d")
 
     end_date = (datetime.strptime(start_date, "%Y-%m-%d") +
-                timedelta(days=10)).strftime("%Y-%m-%d")
+                timedelta(days=7)).strftime("%Y-%m-%d")
 
     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
     if end_date > yesterday:
