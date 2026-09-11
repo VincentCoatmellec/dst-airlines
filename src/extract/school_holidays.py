@@ -55,8 +55,15 @@ def transform_school_holidays(df: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         Cleaned DataFrame with standardized column names and types.
     """
-    # Garde uniquement Paris (CDG)
-    df = df[df["location"] == "Paris"].copy()
+    # Garde uniquement Paris (CDG) et exclut la population "Enseignants"
+    # (les vacances d'été ont 2 lignes qui se chevauchent : "Élèves" et
+    # "Enseignants" avec des dates légèrement différentes ; les autres
+    # vacances n'ont qu'une seule ligne avec population="-").
+    # Sans ce filtre, un vol pendant l'été matcherait les 2 lignes et
+    # serait dupliqué dans le mart features_ml.
+    df = df[
+        (df["location"] == "Paris") & (df["population"] != "Enseignants")
+    ].copy()
 
     df = df.rename(columns={
         "annee_scolaire": "school_year"
