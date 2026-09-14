@@ -52,6 +52,37 @@ class BaseExtractor(ABC):
             raise Exception(
                 f"API Error : {response.status_code}\n{response.text}")
 
+    def post(self, url: str, payload: dict) -> dict:
+        """ This method performs a POST request with a JSON body to the
+        specified URL (some APIs, e.g. Event Registry, require POST for
+        search queries instead of GET query params).
+
+        Args:
+            url: API URL
+            payload: JSON body for the POST request
+
+        Returns:
+            JSON response from the API
+
+        Raises:
+            Exception: If the request fails
+        """
+        logger.info(f"Posting data to {url}")
+
+        response = self.session.post(
+            url,
+            headers=self.headers,
+            json=payload,
+            verify=certifi.where())
+
+        if response.status_code == 200:
+            logger.info("Request successful!")
+            return response.json()
+        else:
+            logger.error(f"API Error : {response.status_code}")
+            raise Exception(
+                f"API Error : {response.status_code}\n{response.text}")
+
     @abstractmethod
     def extract(self) -> dict:
         """Abstract method to be implemented in each child class."""

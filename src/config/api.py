@@ -16,6 +16,9 @@ class APIConfig:
     RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY")
     RAPIDAPI_HOST = os.getenv("RAPIDAPI_HOST")
 
+    # ACCESS FOR EVENT REGISTRY (contextual events)
+    EVENT_REGISTRY_API_KEY = os.getenv("EVENT_REGISTRY_API_KEY")
+
     @classmethod
     def validate(cls) -> None:
         """ Verify that all required variables are set.
