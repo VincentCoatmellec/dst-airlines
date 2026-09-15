@@ -160,6 +160,17 @@ class EventsExtractor(BaseExtractor):
 
         with db.get_session() as session:
             for article in articles:
+                # Event Registry's own "uri" is used as the dedup key here
+                # rather than "url" (falling back to it only if uri is
+                # missing): it's the identifier Event Registry itself
+                # builds for deduplication, more stable than a URL (which
+                # can vary by tracking params, mobile vs desktop, etc.).
+                # This means raw_events.id doesn't mean the same thing
+                # across sources (a URL for GDELT rows, an Event Registry
+                # id here) — a known, accepted inconsistency: the same
+                # article indexed by both sources could end up as two rows
+                # instead of one, but stg_events dedupes on (destination,
+                # event_date), not on id, so this never affects features_ml.
                 uri = article.get("uri") or article.get("url")
                 if not uri:
                     continue

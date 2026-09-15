@@ -11,7 +11,7 @@ scripts/load_historical_events.py, for dates older than Event Registry's
 free-plan window (~30 days — verified empirically: 30 days back returns
 results, 60+ days returns none). GDELT's free DOC 2.0 API applies a rate
 limit shared across all users worldwide (we got blocked from two unrelated
-networks on the very first request), so fetch_historical() waits 5s between
+networks on the very first request), so fetch_historical() waits 6s between
 requests here — daily/recent extraction still goes through Event Registry
 (events.py), which has an individual, predictable quota.
 """
@@ -63,6 +63,36 @@ class GDELTEventsExtractor(BaseExtractor):
         """
         return f'"{keyword}" "{city}"'
 
+    # Rate-limit delay between requests (GDELT documents "1 every 5s" as its
+    # shared global limit — 6s leaves a small safety margin).
+    REQUEST_DELAY_SECONDS = 6
+    MAX_RETRIES = 3
+
+    def _fetch_with_retry(self, params: dict, destination: str, keyword: str) -> dict | None:
+        """ Calls self.fetch(), retrying on failure with an increasing
+        backoff (one REQUEST_DELAY_SECONDS-sized step per attempt). Returns
+        None once MAX_RETRIES is exhausted, so the caller can skip this
+        destination/keyword pair instead of aborting the whole backfill.
+
+        Args:
+            params: Query params for the GDELT DOC 2.0 API
+            destination: Destination airport code, for logging
+            keyword: Disruption-related keyword, for logging
+
+        Returns:
+            dict | None: The API response, or None if every attempt failed
+        """
+        for attempt in range(1, self.MAX_RETRIES + 1):
+            try:
+                return self.fetch(URLS["gdelt"]["doc_api"], params)
+            except Exception as e:
+                logger.error(
+                    f"GDELT request failed for {destination}/{keyword} "
+                    f"(attempt {attempt}/{self.MAX_RETRIES}): {e}")
+                if attempt < self.MAX_RETRIES:
+                    time.sleep(self.REQUEST_DELAY_SECONDS * attempt)
+        return None
+
     def fetch_historical(self, start_date: str, end_date: str) -> None:
         """ Fetch news events for every destination/keyword combination
         over the given date range, and upsert them into raw_events.
@@ -90,21 +120,21 @@ class GDELTEventsExtractor(BaseExtractor):
                     "sort": "datedesc",
                 }
 
-                try:
-                    data = self.fetch(URLS["gdelt"]["doc_api"], params)
-                except Exception as e:
-                    logger.error(
-                        f"GDELT request failed for {destination}/{keyword}: {e}")
+                data = self._fetch_with_retry(params, destination, keyword)
+
+                # Always wait before the next destination/keyword combo,
+                # whether this one succeeded or every retry failed —
+                # skipping it after a failure fires the next request almost
+                # immediately, which is what triggers 429s in the first
+                # place.
+                time.sleep(self.REQUEST_DELAY_SECONDS)
+
+                if data is None:
                     continue
 
                 articles = data.get("articles", [])
                 logger.info(f"{len(articles)} articles found")
                 self._insert_records(articles, destination, keyword)
-
-                # GDELT's free DOC 2.0 API applies a rate limit shared across
-                # all users worldwide (see module docstring) — 5s between
-                # requests, well above the 1s used for other extractors.
-                time.sleep(5)
 
     def fetch_daily(self) -> None:
         """ Fetch events mentioned in news articles over the last 24h. """
@@ -151,6 +181,11 @@ class GDELTEventsExtractor(BaseExtractor):
 
         with db.get_session() as session:
             for article in articles:
+                # GDELT gives no article-specific id, only a URL, used here
+                # as the dedup key — unlike events.py (Event Registry) which
+                # uses its own "uri" instead. See the comment there for why
+                # raw_events.id intentionally doesn't mean the same thing
+                # across sources, and why it's not worth unifying.
                 url = article.get("url")
                 if not url:
                     continue
