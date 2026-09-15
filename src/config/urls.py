@@ -11,6 +11,12 @@ URLS = {
     },
     "school_holidays": {
         "france": "https://data.education.gouv.fr/api/v2/catalog/datasets/fr-en-calendrier-scolaire/records?"
+    },
+    "gdelt": {
+        "doc_api": "https://api.gdeltproject.org/api/v2/doc/doc"
+    },
+    "event_registry": {
+        "get_articles": "https://eventregistry.org/api/v1/article/getArticles"
     }
 }
 
