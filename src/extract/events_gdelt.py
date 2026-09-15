@@ -95,16 +95,23 @@ class GDELTEventsExtractor(BaseExtractor):
                 except Exception as e:
                     logger.error(
                         f"GDELT request failed for {destination}/{keyword}: {e}")
+                    data = None
+                finally:
+                    # GDELT's free DOC 2.0 API applies a rate limit shared
+                    # across all users worldwide (see module docstring) — 5s
+                    # between requests, well above the 1s used for other
+                    # extractors. This must run even on failure: skipping it
+                    # after an error fires the next request almost
+                    # immediately, which is what triggers the 429s in the
+                    # first place.
+                    time.sleep(5)
+
+                if data is None:
                     continue
 
                 articles = data.get("articles", [])
                 logger.info(f"{len(articles)} articles found")
                 self._insert_records(articles, destination, keyword)
-
-                # GDELT's free DOC 2.0 API applies a rate limit shared across
-                # all users worldwide (see module docstring) — 5s between
-                # requests, well above the 1s used for other extractors.
-                time.sleep(5)
 
     def fetch_daily(self) -> None:
         """ Fetch events mentioned in news articles over the last 24h. """
