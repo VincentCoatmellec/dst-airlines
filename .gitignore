@@ -1,4 +1,5 @@
 venv
+/dst-airlines
 .env
 __pycache__/
 *.pyc

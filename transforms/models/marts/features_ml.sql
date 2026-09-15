@@ -19,6 +19,10 @@ school_holidays as (
     select * from {{ ref('stg_school_holidays') }}
 ),
 
+events as (
+    select * from {{ ref('stg_events') }}
+),
+
 final as (
     select
         -- Identifiers
@@ -67,6 +71,9 @@ final as (
         sh.description as school_holiday_name,
         sh.duration_days as school_holiday_duration,
 
+        -- Contextual disruption events (news articles matching destination/date)
+        case when ev.event_date is not null then 1 else 0 end as has_disruption_event,
+
         -- Target
         f.departure_delay_min,
         f.is_delayed
@@ -88,6 +95,13 @@ final as (
     -- Previous flight join to get previous flight delay
     left join all_flights prev_f
         on f.previous_flight_id = prev_f.id
+
+    -- Disruption events join on destination + flight schedule date.
+    -- stg_events is pre-aggregated to one row per (destination, event_date),
+    -- so this join can never duplicate a flight row.
+    left join events ev
+        on f.destination = ev.destination
+        and f.flight_schedule_date = ev.event_date
 )
 
 select * from final
