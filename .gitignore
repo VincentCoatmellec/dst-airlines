@@ -14,5 +14,4 @@ build/
 .envrc
 *.sqlite3
 *.db
-data/
-/tests/
+.pytest_cache/
