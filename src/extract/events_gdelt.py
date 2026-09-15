@@ -17,7 +17,7 @@ requests here — daily/recent extraction still goes through Event Registry
 """
 import logging
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -108,7 +108,7 @@ class GDELTEventsExtractor(BaseExtractor):
 
     def fetch_daily(self) -> None:
         """ Fetch events mentioned in news articles over the last 24h. """
-        end = datetime.utcnow()
+        end = datetime.now(timezone.utc)
         start = end - timedelta(days=1)
         self.fetch_historical(
             start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
@@ -167,7 +167,7 @@ class GDELTEventsExtractor(BaseExtractor):
                     event_date=self._extract_event_date(article),
                     matched_keywords=matched_keywords,
                     raw=article,
-                    fetched_at=datetime.utcnow(),
+                    fetched_at=datetime.now(timezone.utc),
                 ).on_conflict_do_update(
                     index_elements=["id"],
                     set_={
@@ -176,7 +176,7 @@ class GDELTEventsExtractor(BaseExtractor):
                         "event_date": self._extract_event_date(article),
                         "matched_keywords": matched_keywords,
                         "raw": article,
-                        "fetched_at": datetime.utcnow(),
+                        "fetched_at": datetime.now(timezone.utc),
                     }
                 )
 

@@ -15,7 +15,7 @@ the same schema flexibility without needing a separate document store.
 """
 import logging
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -87,7 +87,7 @@ class EventsExtractor(BaseExtractor):
 
     def fetch_historical(self, start_date: str, end_date: str) -> None:
         """ Fetch news events for every destination/keyword combination
-        over the given date range, and upsert them into MongoDB.
+        over the given date range, and upsert them into raw_events.
 
         Args:
             start_date: Start date (YYYY-MM-DD)
@@ -117,7 +117,7 @@ class EventsExtractor(BaseExtractor):
 
     def fetch_daily(self) -> None:
         """ Fetch events mentioned in news articles over the last 24h. """
-        end = datetime.utcnow()
+        end = datetime.now(timezone.utc)
         start = end - timedelta(days=1)
         self.fetch_historical(
             start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
@@ -176,7 +176,7 @@ class EventsExtractor(BaseExtractor):
                     event_date=self._extract_event_date(article),
                     matched_keywords=matched_keywords,
                     raw=article,
-                    fetched_at=datetime.utcnow(),
+                    fetched_at=datetime.now(timezone.utc),
                 ).on_conflict_do_update(
                     index_elements=["id"],
                     set_={
@@ -185,7 +185,7 @@ class EventsExtractor(BaseExtractor):
                         "event_date": self._extract_event_date(article),
                         "matched_keywords": matched_keywords,
                         "raw": article,
-                        "fetched_at": datetime.utcnow(),
+                        "fetched_at": datetime.now(timezone.utc),
                     }
                 )
 
