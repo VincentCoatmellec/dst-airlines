@@ -3,6 +3,9 @@
 # separately from fast unit tests.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Adds the repo root to sys.path so "from src...." imports resolve, without
+# relying on any ambient PYTHONPATH (which differs between machines and CI).
+pythonpath = ["."]
 markers = [
     "integration: tests that hit the real \"test\" Postgres schema (slower, need Postgres up)",
 ]
