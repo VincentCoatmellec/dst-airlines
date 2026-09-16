@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 load_dotenv()
 
-# Maps APP_ENV to the Postgres schema it targets. `public` holds the real
+# Maps APP_ENV to the Postgres schema it targets. `prod` holds the real
 # production data (written only by scheduled jobs running with
 # APP_ENV=prod); `dev` is a safe-by-default copy for local work; `test` is
 # created and dropped by the pytest suite.

@@ -30,7 +30,7 @@ if __name__ == "__main__":
     session = db.SessionLocal()
     try:
         result = session.execute(
-            text("SELECT MAX(event_date) FROM raw_events")
+            text(f'SELECT MAX(event_date) FROM "{db.config.schema}".raw_events')
         ).scalar()
     finally:
         session.close()
