@@ -1,0 +1,8 @@
+# Pytest configuration: where to look for tests, and custom markers so
+# integration tests (real Postgres "test" schema) can be run or skipped
+# separately from fast unit tests.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: tests that hit the real \"test\" Postgres schema (slower, need Postgres up)",
+]
