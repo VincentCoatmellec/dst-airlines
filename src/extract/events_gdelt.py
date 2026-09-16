@@ -26,8 +26,6 @@ from src.config.urls import URLS
 from src.config.database import db
 from src.models.events import RawEvents
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 

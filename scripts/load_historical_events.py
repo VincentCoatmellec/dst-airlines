@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 
 from src.config.database import db
+from src.config.logging_config import setup_logging
 from src.extract.events import EventsExtractor
 from src.extract.events_gdelt import GDELTEventsExtractor
 
@@ -27,6 +28,8 @@ EVENT_REGISTRY_WINDOW_DAYS = 30
 
 
 if __name__ == "__main__":
+    setup_logging()
+
     session = db.SessionLocal()
     try:
         result = session.execute(

@@ -13,9 +13,9 @@ from typing import cast
 from sqlalchemy import CursorResult, text
 
 from src.config.database import db
+from src.config.logging_config import setup_logging
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
+setup_logging()
 logger = logging.getLogger(__name__)
 
 # Each entry: (label, target columns, conflict key)

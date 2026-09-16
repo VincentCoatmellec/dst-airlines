@@ -2,8 +2,11 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 from src.extract.flights import FlightsExtractor
 from src.config.database import db
+from src.config.logging_config import setup_logging
 
 if __name__ == "__main__":
+    setup_logging()
+
     # Get the last flight schedule date for origin 'CDG' from the database
     session = db.SessionLocal()
     try:
