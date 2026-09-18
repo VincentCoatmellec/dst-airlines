@@ -1,11 +1,11 @@
-""" Incrementally syncs the `dev` schema from `public` (prod), within the
+""" Incrementally syncs the `dev` schema from `prod`, within the
 same `vols_db` database. Only new rows are copied (ON CONFLICT DO NOTHING
 on each table's unique key) — existing rows in `dev` are never touched or
 duplicated, so this is safe to run repeatedly (e.g. on a daily cron).
 
 Requires the `dev` schema and its tables to already exist (see
 VM/creation-schema-dev.md) and the DB role running this job to have SELECT
-on `public.*` and INSERT on `dev.*`.
+on `prod.*` and INSERT on `dev.*`.
 """
 import logging
 from typing import cast
@@ -26,7 +26,7 @@ SYNC_STATEMENTS = [
         "public_holidays",
         """
         INSERT INTO dev.public_holidays (date, nom, is_holiday)
-        SELECT date, nom, is_holiday FROM public.public_holidays
+        SELECT date, nom, is_holiday FROM prod.public_holidays
         ON CONFLICT (date) DO NOTHING
         """,
     ),
@@ -36,7 +36,7 @@ SYNC_STATEMENTS = [
         INSERT INTO dev.school_holidays
             (description, population, start_date, end_date, location, zones, school_year)
         SELECT description, population, start_date, end_date, location, zones, school_year
-        FROM public.school_holidays
+        FROM prod.school_holidays
         ON CONFLICT (description, start_date, end_date) DO NOTHING
         """,
     ),
@@ -44,7 +44,7 @@ SYNC_STATEMENTS = [
         "stations",
         """
         INSERT INTO dev.stations
-        SELECT * FROM public.stations
+        SELECT * FROM prod.stations
         ON CONFLICT (id) DO NOTHING
         """,
     ),
@@ -54,7 +54,7 @@ SYNC_STATEMENTS = [
         INSERT INTO dev.raw_weather
             (station_id, time, temp, dwpt, rhum, prcp, snow, wdir, wspd, wpgt, pres, tsun, coco)
         SELECT station_id, time, temp, dwpt, rhum, prcp, snow, wdir, wspd, wpgt, pres, tsun, coco
-        FROM public.raw_weather
+        FROM prod.raw_weather
         ON CONFLICT (time) DO NOTHING
         """,
     ),
@@ -62,7 +62,7 @@ SYNC_STATEMENTS = [
         "raw_flights",
         """
         INSERT INTO dev.raw_flights
-        SELECT * FROM public.raw_flights
+        SELECT * FROM prod.raw_flights
         ON CONFLICT (id) DO NOTHING
         """,
     ),
