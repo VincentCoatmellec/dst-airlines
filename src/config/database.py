@@ -24,13 +24,26 @@ class DatabaseConfig:
     POSTGRES_USER = os.getenv("POSTGRES_USER")
     POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
     POSTGRES_DB = os.getenv("POSTGRES_DB")
-    APP_ENV = os.getenv("APP_ENV", "dev")
+    try:
+        APP_ENV = os.environ["APP_ENV"]
+    except KeyError:
+        raise RuntimeError(
+            "APP_ENV is not set. Set it explicitly (e.g. APP_ENV=dev in your "
+            ".env) — there is no default, so a missing prod config can't "
+            "silently fall back to dev."
+        )
 
     @property
     def schema(self) -> str:
-        """ Resolves APP_ENV to the Postgres schema it targets, falling
-        back to the safe "dev" schema for an unrecognized value. """
-        return SCHEMA_BY_ENV.get(self.APP_ENV, "dev")
+        """ Resolves APP_ENV to the Postgres schema it targets. Raises if
+        APP_ENV doesn't match a known environment, instead of silently
+        falling back to a default schema. """
+        try:
+            return SCHEMA_BY_ENV[self.APP_ENV]
+        except KeyError:
+            raise ValueError(
+                f"Unknown APP_ENV {self.APP_ENV!r}, expected one of {list(SCHEMA_BY_ENV)}"
+            )
 
     @property
     def database_url(self) -> str:
