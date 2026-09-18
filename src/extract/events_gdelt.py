@@ -7,7 +7,7 @@ by searching news articles mentioning a destination city alongside a
 disruption-related keyword.
 
 NOTE: used specifically as the archive source in
-scripts/load_historical_events.py, for dates older than Event Registry's
+jobs/daily_events.py, for dates older than Event Registry's
 free-plan window (~30 days — verified empirically: 30 days back returns
 results, 60+ days returns none). GDELT's free DOC 2.0 API applies a rate
 limit shared across all users worldwide (we got blocked from two unrelated
