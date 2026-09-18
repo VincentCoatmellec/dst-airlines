@@ -8,13 +8,14 @@ VM/creation-schema-dev.md) and the DB role running this job to have SELECT
 on `public.*` and INSERT on `dev.*`.
 """
 import logging
+from typing import cast
 
-from sqlalchemy import text
+from sqlalchemy import CursorResult, text
 
 from src.config.database import db
+from src.config.logging_config import setup_logging
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
+setup_logging()
 logger = logging.getLogger(__name__)
 
 # Each entry: (label, target columns, conflict key)
@@ -73,7 +74,7 @@ def sync_dev_schema() -> None:
     inserted per table. """
     with db.get_session() as session:
         for label, statement in SYNC_STATEMENTS:
-            result = session.execute(text(statement))
+            result = cast(CursorResult, session.execute(text(statement)))
             logger.info(f"{label}: {result.rowcount} new row(s) synced into dev")
 
 

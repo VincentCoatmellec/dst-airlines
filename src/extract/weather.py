@@ -10,8 +10,6 @@ from src.config.urls import URLS
 from src.config.api import APIConfig
 from src.models.weather import RawWeather
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 

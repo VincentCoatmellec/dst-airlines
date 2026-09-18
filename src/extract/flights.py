@@ -13,8 +13,6 @@ from src.config.database import db
 from src.config.settings import Settings
 from src.models.flights import RawFlights
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 

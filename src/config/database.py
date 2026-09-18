@@ -1,11 +1,21 @@
 import os
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 from contextlib import contextmanager
 
 load_dotenv()
+
+# Maps APP_ENV to the Postgres schema it targets. `prod` holds the real
+# production data (written only by scheduled jobs running with
+# APP_ENV=prod); `dev` is a safe-by-default copy for local work; `test` is
+# created and dropped by the pytest suite.
+SCHEMA_BY_ENV = {
+    "prod": "prod",
+    "dev": "dev",
+    "test": "test",
+}
 
 
 class DatabaseConfig:
@@ -14,6 +24,13 @@ class DatabaseConfig:
     POSTGRES_USER = os.getenv("POSTGRES_USER")
     POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
     POSTGRES_DB = os.getenv("POSTGRES_DB")
+    APP_ENV = os.getenv("APP_ENV", "dev")
+
+    @property
+    def schema(self) -> str:
+        """ Resolves APP_ENV to the Postgres schema it targets, falling
+        back to the safe "dev" schema for an unrecognized value. """
+        return SCHEMA_BY_ENV.get(self.APP_ENV, "dev")
 
     @property
     def database_url(self) -> str:
@@ -32,7 +49,9 @@ class DatabaseConfig:
 class Database:
     def __init__(self):
         self.config = DatabaseConfig()
-        self.engine = create_engine(self.config.database_url)
+        self.engine = create_engine(self.config.database_url).execution_options(
+            schema_translate_map={None: self.config.schema}
+        )
         self.SessionLocal = sessionmaker(bind=self.engine)
 
     @contextmanager
@@ -58,10 +77,13 @@ class Database:
     def create_tables(self):
         """Create all tables in the database based on the defined models.
         This method uses SQLAlchemy's metadata to create tables for all models
-        that inherit from the Base class. It should be called once during the 
-        application setup to ensure that the database schema is created before 
+        that inherit from the Base class. It should be called once during the
+        application setup to ensure that the database schema is created before
         any operations are performed.
         """
+        with self.engine.begin() as connection:
+            connection.execute(
+                text(f'CREATE SCHEMA IF NOT EXISTS "{self.config.schema}"'))
         Base.metadata.create_all(self.engine)
         print("Tables created successfully!")
 

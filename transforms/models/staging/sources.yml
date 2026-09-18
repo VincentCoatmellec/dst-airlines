@@ -3,7 +3,7 @@ version: 2
 sources:
   - name: dst_airlines
     database: vols_db
-    schema: public
+    schema: "{{ env_var('APP_ENV', 'dev') }}"
     tables:
       - name: raw_weather
       - name: raw_flights

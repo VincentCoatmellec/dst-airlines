@@ -9,9 +9,6 @@ from abc import ABC, abstractmethod
 
 from src.config.database import db
 
-# Logging configuration
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
