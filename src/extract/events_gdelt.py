@@ -18,6 +18,7 @@ requests here — daily/recent extraction still goes through Event Registry
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
+from typing import cast
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -62,9 +63,20 @@ class GDELTEventsExtractor(BaseExtractor):
         return f'"{keyword}" "{city}"'
 
     # Rate-limit delay between requests (GDELT documents "1 every 5s" as its
-    # shared global limit — 6s leaves a small safety margin).
-    REQUEST_DELAY_SECONDS = 6
+    # shared global limit — 10s leaves a safety margin, since it's shared
+    # with every other user of the free API, not just us). This free global
+    # quota can be saturated by other users at any given moment regardless
+    # of our own pacing — jobs/daily_events.py handles that by not
+    # advancing its watermark unless every request succeeded, so the same
+    # window is retried on the next run rather than partially lost.
+    REQUEST_DELAY_SECONDS = 10
     MAX_RETRIES = 3
+
+    # GDELT has no real pagination for this endpoint (just maxrecords, newest
+    # first) — a wide date range can silently drop older matches once a
+    # keyword/city pair exceeds that cap. Querying in date sub-windows
+    # instead keeps each call's result count away from the cap.
+    CHUNK_DAYS = 30
 
     def _fetch_with_retry(self, params: dict, destination: str, keyword: str) -> dict | None:
         """ Calls self.fetch(), retrying on failure with an increasing
@@ -91,48 +103,64 @@ class GDELTEventsExtractor(BaseExtractor):
                     time.sleep(self.REQUEST_DELAY_SECONDS * attempt)
         return None
 
-    def fetch_historical(self, start_date: str, end_date: str) -> None:
+    def fetch_historical(self, start_date: str, end_date: str) -> tuple[int, int]:
         """ Fetch news events for every destination/keyword combination
         over the given date range, and upsert them into raw_events.
 
         Args:
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
+
+        Returns:
+            tuple[int, int]: (successes, attempts) — how many
+            destination/keyword/date-chunk combinations succeeded, out of
+            how many were attempted. Lets the caller require a fully
+            successful run before treating this window as done (see
+            jobs/daily_events.py).
         """
         start = datetime.strptime(start_date, "%Y-%m-%d")
         end = datetime.strptime(end_date, "%Y-%m-%d")
+        successes = 0
+        attempts = 0
 
         for destination, city in self.DESTINATION_CITIES.items():
             for keyword in self.KEYWORDS:
-                logger.info(
-                    f"Searching '{keyword}' near {city} ({destination}) "
-                    f"from {start_date} to {end_date}")
+                chunk_start = start
+                while chunk_start <= end:
+                    chunk_end = min(chunk_start + timedelta(days=self.CHUNK_DAYS - 1), end)
 
-                params = {
-                    "query": self._build_query(city, keyword),
-                    "mode": "ArtList",
-                    "format": "json",
-                    "maxrecords": 250,
-                    "startdatetime": start.strftime("%Y%m%d%H%M%S"),
-                    "enddatetime": end.strftime("%Y%m%d%H%M%S"),
-                    "sort": "datedesc",
-                }
+                    logger.info(
+                        f"Searching '{keyword}' near {city} ({destination}) "
+                        f"from {chunk_start:%Y-%m-%d} to {chunk_end:%Y-%m-%d}")
 
-                data = self._fetch_with_retry(params, destination, keyword)
+                    params = {
+                        "query": self._build_query(city, keyword),
+                        "mode": "ArtList",
+                        "format": "json",
+                        "maxrecords": 250,
+                        "startdatetime": chunk_start.strftime("%Y%m%d%H%M%S"),
+                        "enddatetime": chunk_end.strftime("%Y%m%d%H%M%S"),
+                        "sort": "datedesc",
+                    }
 
-                # Always wait before the next destination/keyword combo,
-                # whether this one succeeded or every retry failed —
-                # skipping it after a failure fires the next request almost
-                # immediately, which is what triggers 429s in the first
-                # place.
-                time.sleep(self.REQUEST_DELAY_SECONDS)
+                    data = self._fetch_with_retry(params, destination, keyword)
+                    attempts += 1
 
-                if data is None:
-                    continue
+                    # Always wait before the next call, whether this one
+                    # succeeded or every retry failed — skipping it after a
+                    # failure fires the next request almost immediately,
+                    # which is what triggers 429s in the first place.
+                    time.sleep(self.REQUEST_DELAY_SECONDS)
 
-                articles = data.get("articles", [])
-                logger.info(f"{len(articles)} articles found")
-                self._insert_records(articles, destination, keyword)
+                    if data is not None:
+                        successes += 1
+                        articles = data.get("articles", [])
+                        logger.info(f"{len(articles)} articles found")
+                        self._insert_records(articles, destination, keyword)
+
+                    chunk_start = chunk_end + timedelta(days=1)
+
+        return successes, attempts
 
     def fetch_daily(self) -> None:
         """ Fetch events mentioned in news articles over the last 24h. """
@@ -189,9 +217,8 @@ class GDELTEventsExtractor(BaseExtractor):
                     continue
 
                 existing = session.get(RawEvents, url)
-                matched_keywords = sorted(
-                    set((existing.matched_keywords or []) if existing else []) | {keyword}
-                )
+                existing_keywords = cast(list, existing.matched_keywords) if existing else None
+                matched_keywords = sorted(set(existing_keywords or []) | {keyword})
 
                 stmt = pg_insert(RawEvents).values(
                     id=url,
