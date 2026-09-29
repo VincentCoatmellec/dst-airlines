@@ -1,28 +1,27 @@
 """ Fetches contextual disruption events (strikes, protests, closures...)
-for the destination airports. Resumes from the day after the last event in
-raw_events (see jobs/daily_flights.py for the same idea) instead of always
-fetching the last 24h: this catches up automatically if there's a backlog,
-and once caught up, naturally reduces to just fetching since yesterday.
-
-Event Registry's free plan only reliably exposes roughly the last 30 days
-of articles (verified empirically: 30 days back returns results, 60+ days
-returns none). GDELT is used instead for anything older than that, since
-its archive goes back much further — its shared global rate limit is
-respected with a longer delay between requests (see events_gdelt.py).
-Event Registry stays the source for the recent window (individual,
-predictable quota).
+for the destination airports. Resumes from a watermark (the last date
+successfully processed, see src/models/job_watermarks.py) instead of
+resuming after MAX(event_date) or the first day with no rows: unlike
+flights or weather, a day can legitimately have zero matching articles, so
+"no rows for that day" doesn't mean "never processed" — only an explicit
+watermark can tell the two apart. Catches up FIXED_START_DATE..yesterday
+7 days at a time per run, same pace as jobs/daily_flights.py.
 """
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import cast
 
-from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.config.database import db
 from src.config.logging_config import setup_logging
 from src.extract.events import EventsExtractor
 from src.extract.events_gdelt import GDELTEventsExtractor
+from src.models.job_watermarks import JobWatermark
+
+JOB_NAME = "daily_events"
 
 # Same starting point as flights (see jobs/daily_flights.py, FIXED_START_DATE)
-FIXED_START_DATE = "2026-01-11"
+FIXED_START_DATE = "2026-03-30"
 
 # Event Registry's free plan reliably covers roughly the last 30 days
 EVENT_REGISTRY_WINDOW_DAYS = 30
@@ -32,38 +31,59 @@ if __name__ == "__main__":
 
     session = db.SessionLocal()
     try:
-        result = session.execute(
-            text(f'SELECT MAX(event_date) FROM "{db.config.schema}".raw_events')
-        ).scalar()
+        watermark = session.get(JobWatermark, JOB_NAME)
+        if watermark is None:
+            start_date = datetime.strptime(FIXED_START_DATE, "%Y-%m-%d").date()
+        else:
+            start_date = cast(date, watermark.last_processed_date) + timedelta(days=1)
     finally:
         session.close()
 
-    fixed_start = datetime.strptime(FIXED_START_DATE, "%Y-%m-%d").date()
-    if result is None or result < fixed_start:
-        start_date = fixed_start
-    else:
-        start_date = result + timedelta(days=1)
+    end_date = start_date + timedelta(days=7)
 
-    end_date = (datetime.now() - timedelta(days=1)).date()
+    yesterday = (datetime.now() - timedelta(days=1)).date()
+    if end_date > yesterday:
+        end_date = yesterday
 
-    if start_date > end_date:
+    if start_date > yesterday:
         print("Events data is already up to date. Nothing to load.")
     else:
         recent_cutoff = datetime.now().date() - timedelta(days=EVENT_REGISTRY_WINDOW_DAYS)
+        archive_ok = True
+        recent_ok = True
 
         # Archive portion (older than ~30 days): GDELT, the only source with
         # a deep enough history to cover it.
         if start_date < recent_cutoff:
             archive_end = min(end_date, recent_cutoff - timedelta(days=1))
             print(f"Loading archive events via GDELT from {start_date} to {archive_end}")
-            GDELTEventsExtractor().fetch_historical(
+            archive_successes, archive_attempts = GDELTEventsExtractor().fetch_historical(
                 start_date.strftime("%Y-%m-%d"), archive_end.strftime("%Y-%m-%d"))
+            archive_ok = archive_successes == archive_attempts
+            print(f"GDELT: {archive_successes}/{archive_attempts} succeeded")
 
         # Recent portion (last ~30 days): Event Registry, individual quota.
         recent_start = max(start_date, recent_cutoff)
         if recent_start <= end_date:
             print(f"Loading recent events via Event Registry from {recent_start} to {end_date}")
-            EventsExtractor().fetch_historical(
+            recent_successes, recent_attempts = EventsExtractor().fetch_historical(
                 recent_start.strftime("%Y-%m-%d"), end_date.strftime("%Y-%m-%d"))
+            recent_ok = recent_successes == recent_attempts
+            print(f"Event Registry: {recent_successes}/{recent_attempts} succeeded")
 
-        print("Loading completed!")
+        if not archive_ok or not recent_ok:
+            print("Not every request succeeded for this window — not advancing "
+                  "the watermark, will retry the same window next run.")
+        else:
+            with db.get_session() as session:
+                stmt = pg_insert(JobWatermark).values(
+                    job_name=JOB_NAME,
+                    last_processed_date=end_date,
+                    updated_at=datetime.now(),
+                ).on_conflict_do_update(
+                    index_elements=["job_name"],
+                    set_={"last_processed_date": end_date, "updated_at": datetime.now()},
+                )
+                session.execute(stmt)
+
+            print("Loading completed!")

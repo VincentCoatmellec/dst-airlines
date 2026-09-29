@@ -16,6 +16,7 @@ the same schema flexibility without needing a separate document store.
 import logging
 import time
 from datetime import date, datetime, timedelta, timezone
+from typing import cast
 
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -83,35 +84,62 @@ class EventsExtractor(BaseExtractor):
             "apiKey": APIConfig.EVENT_REGISTRY_API_KEY,
         }
 
-    def fetch_historical(self, start_date: str, end_date: str) -> None:
+    def fetch_historical(self, start_date: str, end_date: str) -> tuple[int, int]:
         """ Fetch news events for every destination/keyword combination
         over the given date range, and upsert them into raw_events.
 
         Args:
             start_date: Start date (YYYY-MM-DD)
             end_date: End date (YYYY-MM-DD)
+
+        Returns:
+            tuple[int, int]: (successes, attempts) — how many
+            destination/keyword combinations were retrieved in full (every
+            page), out of how many were attempted. Lets the caller require
+            a fully successful run before treating this window as done
+            (see jobs/daily_events.py).
         """
+        successes = 0
+        attempts = 0
+
         for destination, city in self.DESTINATION_CITIES.items():
             for keyword in self.KEYWORDS:
-                logger.info(
-                    f"Searching '{keyword}' near {city} ({destination}) "
-                    f"from {start_date} to {end_date}")
+                attempts += 1
+                combo_ok = True
+                page = 1
+                while True:
+                    logger.info(
+                        f"Searching '{keyword}' near {city} ({destination}) "
+                        f"from {start_date} to {end_date} (page {page})")
 
-                payload = self._build_payload(city, keyword, start_date, end_date)
+                    payload = self._build_payload(city, keyword, start_date, end_date, page=page)
 
-                try:
-                    data = self.post(
-                        URLS["event_registry"]["get_articles"], payload)
-                except Exception as e:
-                    logger.error(
-                        f"Event Registry request failed for {destination}/{keyword}: {e}")
-                    continue
+                    try:
+                        data = self.post(
+                            URLS["event_registry"]["get_articles"], payload)
+                    except Exception as e:
+                        logger.error(
+                            f"Event Registry request failed for {destination}/{keyword}: {e}")
+                        combo_ok = False
+                        break
 
-                articles = data.get("articles", {}).get("results", [])
-                logger.info(f"{len(articles)} articles found")
-                self._insert_records(articles, destination, keyword)
+                    articles_info = data.get("articles", {})
+                    articles = articles_info.get("results", [])
+                    logger.info(f"{len(articles)} articles found")
+                    self._insert_records(articles, destination, keyword)
+
+                    if page >= articles_info.get("pages", 1):
+                        break
+
+                    page += 1
+                    time.sleep(1)
+
+                if combo_ok:
+                    successes += 1
 
                 time.sleep(1)
+
+        return successes, attempts
 
     def fetch_daily(self) -> None:
         """ Fetch events mentioned in news articles over the last 24h. """
@@ -174,9 +202,8 @@ class EventsExtractor(BaseExtractor):
                     continue
 
                 existing = session.get(RawEvents, uri)
-                matched_keywords = sorted(
-                    set((existing.matched_keywords or []) if existing else []) | {keyword}
-                )
+                existing_keywords = cast(list, existing.matched_keywords) if existing else None
+                matched_keywords = sorted(set(existing_keywords or []) | {keyword})
 
                 stmt = pg_insert(RawEvents).values(
                     id=uri,
