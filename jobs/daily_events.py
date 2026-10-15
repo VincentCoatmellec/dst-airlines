@@ -59,7 +59,14 @@ if __name__ == "__main__":
             print(f"Loading archive events via GDELT from {start_date} to {archive_end}")
             archive_successes, archive_attempts = GDELTEventsExtractor().fetch_historical(
                 start_date.strftime("%Y-%m-%d"), archive_end.strftime("%Y-%m-%d"))
-            archive_ok = archive_successes == archive_attempts
+            # GDELT's free global quota is shared with every other user and
+            # rarely lets all 15 requests succeed in one run (observed for
+            # weeks in production) — requiring 100% here would mean the
+            # archive never advances at all. Any success is enough to move
+            # on, accepting that some destination/keyword combos for this
+            # window may permanently be missing (a secondary, contextual
+            # data source — not worth blocking progress over).
+            archive_ok = archive_successes > 0
             print(f"GDELT: {archive_successes}/{archive_attempts} succeeded")
 
         # Recent portion (last ~30 days): Event Registry, individual quota.
