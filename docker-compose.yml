@@ -41,8 +41,33 @@ services:
       - mlflow_artifacts:/mlartifacts
     ports:
       - "127.0.0.1:5001:5000"
+    environment:
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:5001,localhost:5000"
     depends_on:
       - postgres
+    restart: always
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: api_vols
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV must be set}
+      # postgres/mlflow refer to the other services by name, not
+      # localhost — only works between containers on the same Docker
+      # network, not from the host.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    depends_on:
+      - postgres
+      - mlflow
     restart: always
 
 volumes:
