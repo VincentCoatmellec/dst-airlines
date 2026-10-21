@@ -8,5 +8,5 @@ transforms:
       schema: "{{ env_var('APP_ENV', 'dev') }}"
       threads: 1
       type: postgres
-      user: postgres
+      user: "{{ env_var('DBT_POSTGRES_USER') }}"
   target: dev
