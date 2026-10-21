@@ -28,6 +28,25 @@ services:
     profiles: ["tools"]
     entrypoint: ["dbt"]
 
+  mlflow:
+    build: ./mlflow
+    container_name: mlflow_vols
+    command: >
+      mlflow server
+      --host 0.0.0.0
+      --backend-store-uri postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?options=-csearch_path%3Dmlflow
+      --artifacts-destination /mlartifacts
+      --default-artifact-root mlflow-artifacts:/
+    volumes:
+      - mlflow_artifacts:/mlartifacts
+    ports:
+      - "127.0.0.1:5001:5000"
+    depends_on:
+      - postgres
+    restart: always
+
 volumes:
   postgres_data:
     name: dst_airlines_postgres_data
+  mlflow_artifacts:
+    name: dst_airlines_mlflow_artifacts
