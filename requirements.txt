@@ -38,7 +38,6 @@ jsonschema==4.26.0
 leather==0.4.1
 MarkupSafe==3.0.3
 mashumaro==3.14
-meteostat==2.1.4
 metricflow==0.211.0
 mlflow-skinny==3.17.1
 more-itertools==10.8.0
