@@ -22,6 +22,7 @@ services:
       - ./transforms/profiles.yml:/root/.dbt/profiles.yml
     environment:
       APP_ENV: ${APP_ENV:?APP_ENV must be set}
+      DBT_POSTGRES_USER: ${POSTGRES_USER}
       DBT_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     depends_on:
       - postgres
