@@ -6,9 +6,14 @@
 set -euo pipefail
 
 BACKUP_DIR="/home/ubuntu/backups"
+DB_USER="admin"
+DB_NAME="vols_db"
+FILE="$BACKUP_DIR/${DB_NAME}_$(date +%F).dump"
+
 mkdir -p "$BACKUP_DIR"
 
-docker exec postgres_vols pg_dump -U postgres -Fc vols_db \
-    > "$BACKUP_DIR/vols_db_$(date +%F).dump"
+docker exec postgres_vols pg_dump -U "$DB_USER" -Fc "$DB_NAME" > "$FILE.tmp"
+mv "$FILE.tmp" "$FILE"
 
-find "$BACKUP_DIR" -name "vols_db_*.dump" -mtime +28 -delete
+find "$BACKUP_DIR" -name "${DB_NAME}_*.dump" -mtime +28 -delete
+echo "$(date '+%F %T') backup OK: $FILE"
