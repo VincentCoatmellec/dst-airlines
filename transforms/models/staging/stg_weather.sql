@@ -26,11 +26,11 @@ renamed as (
         extract(year from time)    as year,
 
         -- Weather conditions
-        case when coco in (14, 15, 16, 17) then 1 else 0 end as is_snow,
-        case when coco in (7, 8, 9) then 1 else 0 end        as is_fog,
-        case when coco in (25, 26, 27) then 1 else 0 end     as is_storm,
-        case when wspd > 50 then 1 else 0 end                as is_strong_wind,
-        case when prcp > 5 then 1 else 0 end                 as is_heavy_rain
+        case when coco in (14, 15, 16, 21, 22) then 1 else 0 end as is_snow,
+        case when coco in (5, 6) then 1 else 0 end               as is_fog,
+        case when coco in (25, 26, 27) then 1 else 0 end         as is_storm,
+        case when wspd > 50 then 1 else 0 end                    as is_strong_wind,
+        case when prcp > 5 then 1 else 0 end                     as is_heavy_rain
 
     from source
 )

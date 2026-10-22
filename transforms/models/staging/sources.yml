@@ -6,6 +6,7 @@ sources:
     schema: "{{ env_var('APP_ENV', 'dev') }}"
     tables:
       - name: raw_weather
+      - name: raw_weather_forecast
       - name: raw_flights
       - name: public_holidays
       - name: school_holidays
