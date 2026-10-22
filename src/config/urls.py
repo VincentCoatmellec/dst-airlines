@@ -6,6 +6,9 @@ URLS = {
     "meteostat": {
         "hourly_weather": "https://meteostat.p.rapidapi.com/point/hourly"
     },
+    "open_meteo": {
+        "forecast": "https://api.open-meteo.com/v1/forecast"
+    },
     "public_holidays": {
         "france": "https://etalab.github.io/jours-feries-france-data/json/metropole.json"
     },
