@@ -16,16 +16,12 @@ while the archive backfill was still working through old history (GDELT's
 unreliability could keep it stuck for weeks), which defeats the point of
 having a "recent, reliable" source in the first place.
 """
-from datetime import date, datetime, timedelta
-from typing import cast
+from datetime import datetime, timedelta
 
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-
-from src.config.database import db
 from src.config.logging_config import setup_logging
 from src.extract.events import EventsExtractor
 from src.extract.events_gdelt import GDELTEventsExtractor
-from src.models.job_watermarks import JobWatermark
+from src.utils.watermarks import advance_watermark, get_watermark
 
 ARCHIVE_JOB_NAME = "daily_events_archive"
 RECENT_JOB_NAME = "daily_events_recent"
@@ -40,28 +36,6 @@ EVENT_REGISTRY_WINDOW_DAYS = 30
 ARCHIVE_CHUNK_DAYS = 7
 
 
-def _get_watermark(job_name: str) -> date | None:
-    session = db.SessionLocal()
-    try:
-        watermark = session.get(JobWatermark, job_name)
-        return cast(date, watermark.last_processed_date) if watermark else None
-    finally:
-        session.close()
-
-
-def _advance_watermark(job_name: str, processed_date: date) -> None:
-    with db.get_session() as session:
-        stmt = pg_insert(JobWatermark).values(
-            job_name=job_name,
-            last_processed_date=processed_date,
-            updated_at=datetime.now(),
-        ).on_conflict_do_update(
-            index_elements=["job_name"],
-            set_={"last_processed_date": processed_date, "updated_at": datetime.now()},
-        )
-        session.execute(stmt)
-
-
 if __name__ == "__main__":
     setup_logging()
 
@@ -69,7 +43,7 @@ if __name__ == "__main__":
     recent_cutoff = datetime.now().date() - timedelta(days=EVENT_REGISTRY_WINDOW_DAYS)
 
     # Recent portion: Event Registry, individual quota, reliable.
-    recent_watermark = _get_watermark(RECENT_JOB_NAME)
+    recent_watermark = get_watermark(RECENT_JOB_NAME)
     recent_start = max(
         recent_watermark + timedelta(days=1) if recent_watermark else recent_cutoff,
         recent_cutoff,
@@ -83,14 +57,14 @@ if __name__ == "__main__":
             recent_start.strftime("%Y-%m-%d"), yesterday.strftime("%Y-%m-%d"))
         print(f"Event Registry: {recent_successes}/{recent_attempts} succeeded")
         if recent_successes == recent_attempts:
-            _advance_watermark(RECENT_JOB_NAME, yesterday)
+            advance_watermark(RECENT_JOB_NAME, yesterday)
         else:
             print("Not every request succeeded — recent watermark not "
                   "advanced, will retry the same window next run.")
 
     # Archive portion: GDELT, the only source with a deep enough history,
     # crawling forward independently until it reaches the recent window.
-    archive_watermark = _get_watermark(ARCHIVE_JOB_NAME)
+    archive_watermark = get_watermark(ARCHIVE_JOB_NAME)
     archive_start = (
         archive_watermark + timedelta(days=1) if archive_watermark
         else datetime.strptime(FIXED_START_DATE, "%Y-%m-%d").date()
@@ -115,7 +89,7 @@ if __name__ == "__main__":
         # be missing (a secondary, contextual data source — not worth
         # blocking progress over).
         if archive_successes > 0:
-            _advance_watermark(ARCHIVE_JOB_NAME, archive_end)
+            advance_watermark(ARCHIVE_JOB_NAME, archive_end)
         else:
             print("Every GDELT request failed — archive watermark not "
                   "advanced, will retry the same window next run.")
