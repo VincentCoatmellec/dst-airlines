@@ -48,12 +48,23 @@ class FlightsExtractor(BaseExtractor):
         self.fetch_historical(start_date=yesterday, end_date=yesterday)
 
     def _fetch_and_insert(self, start_range: str, end_range: str) -> None:
+        """ Fetches every page for both roles (origin/destination), never
+        letting one failed page abort the whole thing: a transient API
+        error (e.g. a stray 500 on a single page) only loses that one
+        page's ~100 flights instead of the entire day. We don't know how
+        many pages exist until one request succeeds, so a failure before
+        that just moves on to the next page number and keeps trying —
+        only giving up once several pages in a row have failed without a
+        single success (MAX_BLIND_ATTEMPTS). """
+        MAX_BLIND_ATTEMPTS = 5
         total_inserted = 0
 
         for cdg_role in ["origin", "destination"]:
             page_number = 0
+            total_pages = None
+            blind_attempts = 0
 
-            while True:
+            while total_pages is None or page_number < total_pages:
                 params = {
                     "startRange": start_range,
                     "endRange": end_range,
@@ -63,17 +74,31 @@ class FlightsExtractor(BaseExtractor):
                     "pageSize": 100
                 }
 
-                data = self.fetch(URLS["air_france"]["flights_status"], params)
+                try:
+                    data = self.fetch(URLS["air_france"]["flights_status"], params)
+                except Exception as e:
+                    logger.error(f"[{cdg_role}] page {page_number} failed ({e})")
+                    if total_pages is None:
+                        blind_attempts += 1
+                        if blind_attempts >= MAX_BLIND_ATTEMPTS:
+                            logger.error(
+                                f"[{cdg_role}] {blind_attempts} pages failed in a row "
+                                f"without a single success, giving up for this day.")
+                            break
+                    else:
+                        logger.error(f"[{cdg_role}] skipping page {page_number}.")
+                    page_number += 1
+                    time.sleep(1)
+                    continue
+
                 flights = data.get("operationalFlights", [])
                 page_info = data.get("page", {})
+                total_pages = page_info.get("totalPages", 1)
 
                 logger.info(
                     f"[{cdg_role}] {len(flights)} flights for page {page_number}")
                 inserted = self._insert_records(flights)
                 total_inserted += inserted
-
-                if page_number >= page_info.get("totalPages", 1) - 1:
-                    break
 
                 page_number += 1
                 time.sleep(1)
