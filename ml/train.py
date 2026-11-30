@@ -50,6 +50,16 @@ HYPERPARAMETER_CONFIGS = [
 ]
 
 
+def classification_metrics(y_true, y_pred) -> dict:
+    """ Scores used both at training time and in ml/compare_models.py. """
+    return {
+        "accuracy": accuracy_score(y_true, y_pred),
+        "precision": precision_score(y_true, y_pred, zero_division=0),
+        "recall": recall_score(y_true, y_pred, zero_division=0),
+        "f1": f1_score(y_true, y_pred, zero_division=0),
+    }
+
+
 def build_pipeline(n_estimators: int, max_depth: int | None) -> Pipeline:
     # A pipeline chains preprocessing + model so both travel together as
     # one object (same steps applied at training and at prediction time).
@@ -88,14 +98,7 @@ if __name__ == "__main__":
         pipeline = build_pipeline(**params)
         pipeline.fit(X_train, y_train)  # learns from the training rows
         y_pred = pipeline.predict(X_test)  # guesses on unseen rows
-
-        metrics = {
-            "accuracy": accuracy_score(y_test, y_pred),
-            "precision": precision_score(y_test, y_pred, zero_division=0),
-            "recall": recall_score(y_test, y_pred, zero_division=0),
-            "f1": f1_score(y_test, y_pred, zero_division=0),
-        }
-        results.append((params, pipeline, metrics))
+        results.append((params, pipeline, classification_metrics(y_test, y_pred)))
 
     # Pick the config with the best f1 score among the ones we tried.
     best_params, best_pipeline, best_metrics = max(results, key=lambda r: r[2]["f1"])
