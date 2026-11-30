@@ -18,6 +18,8 @@ from src.config.database import db
 
 MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5001")
 EXPERIMENT_NAME = "flight_delay_prediction"
+# The API serves the version carrying this alias, not the latest one.
+CHAMPION_ALIAS = "champion"
 
 TARGET = "is_delayed"
 
