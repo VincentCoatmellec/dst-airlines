@@ -67,6 +67,9 @@ def build_pipeline(n_estimators: int, max_depth: int | None) -> Pipeline:
 
 if __name__ == "__main__":
     df = load_features()
+    # No target = upcoming, cancelled or unknown-delay flight: nothing to learn.
+    df = df.dropna(subset=[TARGET])
+    df[TARGET] = df[TARGET].astype(int)  # NaNs made it a float column
 
     # X = the inputs the model sees, y = what it's trying to predict.
     X = df[CATEGORICAL_FEATURES + NUMERIC_FEATURES]

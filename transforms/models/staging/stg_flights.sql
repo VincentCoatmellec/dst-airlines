@@ -36,9 +36,11 @@ renamed as (
         leg_status_public,
         completion_percentage,
 
-        -- Departure delay in minutes (handle PTxHyM, PTxH, PTyM, negative)
+        -- Departure delay in minutes (handle PTxHyM, PTxH, PTyM, negative).
+        -- An on-time flight comes as 'PT0S', so null means "unknown"
+        -- (upcoming flight, missing data): keep it null, never 0.
         case
-            when departure_delay is null then 0
+            when departure_delay is null then null
             else
                 coalesce(
                     (regexp_match(departure_delay, 'PT(-?)([0-9]+)H'))[2]::int
@@ -53,9 +55,9 @@ renamed as (
                 )
         end as departure_delay_min,
 
-        -- Arrival delay in minutes (handle PTxHyM, PTxH, PTyM, negative)
+        -- Arrival delay in minutes (same rule: null = unknown)
         case
-            when arrival_delay is null then 0
+            when arrival_delay is null then null
             else
                 coalesce(
                     (regexp_match(arrival_delay, 'PT(-?)([0-9]+)H'))[2]::int
@@ -82,7 +84,11 @@ renamed as (
 final as (
     select
         *,
-        case when departure_delay_min >= 15 then 1 else 0 end as is_delayed
+        case
+            when departure_delay_min is null then null  -- unknown, not "on time"
+            when departure_delay_min >= 15 then 1
+            else 0
+        end as is_delayed
     from renamed
 )
 
