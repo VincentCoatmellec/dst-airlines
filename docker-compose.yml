@@ -52,6 +52,9 @@ services:
     build:
       context: .
       dockerfile: api/Dockerfile
+    # Named so the jobs service below reuses this exact image (same code,
+    # same dependencies) instead of building a second one.
+    image: dst_airlines_app
     container_name: api_vols
     ports:
       - "127.0.0.1:8000:8000"
@@ -70,6 +73,28 @@ services:
       - postgres
       - mlflow
     restart: always
+
+  # Runs one Python module (ingestion job or ML script) then exits.
+  # Not a long-running service: started on demand, e.g. by cron:
+  #   docker compose run --rm jobs jobs.daily_flights
+  #   docker compose run --rm jobs ml.check_drift
+  # The image holds a copy of the code: rebuild it after a git pull
+  # (docker compose build api) or the jobs keep running the old code.
+  jobs:
+    image: dst_airlines_app
+    # API keys (Air France, RapidAPI, Event Registry) and DB credentials.
+    env_file: .env
+    environment:
+      # Overrides .env: inside Docker, the other services are reached by
+      # their service name, not localhost.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    entrypoint: ["python", "-m"]
+    depends_on:
+      - postgres
+      - mlflow
+    profiles: ["tools"]
 
 volumes:
   postgres_data:
