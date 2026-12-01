@@ -27,6 +27,15 @@ HYPERPARAMETER_CONFIGS = [
 ]
 
 
+def regression_metrics(y_true, y_pred) -> dict:
+    """ Scores used both at training time and in ml/compare_models.py. """
+    return {
+        "mae_minutes": mean_absolute_error(y_true, y_pred),  # avg error, in minutes
+        "rmse_minutes": root_mean_squared_error(y_true, y_pred),  # like MAE, penalizes big misses more
+        "r2": r2_score(y_true, y_pred),  # 1 = perfect, 0 = no better than guessing the average
+    }
+
+
 def build_pipeline(n_estimators: int, max_depth: int | None) -> Pipeline:
     preprocessor = ColumnTransformer([
         ("categorical", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),
@@ -61,13 +70,7 @@ if __name__ == "__main__":
         pipeline = build_pipeline(**params)
         pipeline.fit(X_train, y_train)  # learns from the training rows
         y_pred = pipeline.predict(X_test)  # guesses on unseen rows
-
-        metrics = {
-            "mae_minutes": mean_absolute_error(y_test, y_pred),  # avg error, in minutes
-            "rmse_minutes": root_mean_squared_error(y_test, y_pred),  # like MAE, penalizes big misses more
-            "r2": r2_score(y_test, y_pred),  # 1 = perfect, 0 = no better than guessing the average
-        }
-        results.append((params, pipeline, metrics))
+        results.append((params, pipeline, regression_metrics(y_test, y_pred)))
 
     # Lower MAE is better (opposite of f1 in ml/train.py).
     best_params, best_pipeline, best_metrics = min(results, key=lambda r: r[2]["mae_minutes"])

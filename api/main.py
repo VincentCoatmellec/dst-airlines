@@ -8,7 +8,7 @@ from mlflow import MlflowClient
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from ml.train import MLFLOW_TRACKING_URI
+from ml.train import CHAMPION_ALIAS, MLFLOW_TRACKING_URI
 from src.config.database import db
 
 app = FastAPI(title="dst-airlines API")
@@ -16,18 +16,19 @@ app = FastAPI(title="dst-airlines API")
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 
 
-def load_latest_model(name: str):
-    """ Loads the highest-numbered registered version of a model — the
-    one produced by the most recent successful training run. """
-    client = MlflowClient()
-    versions = client.search_model_versions(f"name='{name}'")
-    latest = max(versions, key=lambda v: int(v.version))
-    return mlflow.pyfunc.load_model(f"models:/{name}/{latest.version}")
+def load_champion_model(name: str):
+    """ Loads the version of a model tagged with the "champion" alias in
+    MLflow. Training registers new versions but never moves this alias,
+    so a new version is only served once it has been promoted on purpose
+    (see ml/set_champion.py). Returns (model, version). """
+    version = MlflowClient().get_model_version_by_alias(name, CHAMPION_ALIAS).version
+    return mlflow.pyfunc.load_model(f"models:/{name}@{CHAMPION_ALIAS}"), version
 
 
-# Loaded once, when the API starts — not on every request.
-delay_classifier = load_latest_model("flight_delay_classifier")
-delay_regressor = load_latest_model("flight_delay_duration_regressor")
+# Loaded once, when the API starts — not on every request. Moving the
+# alias therefore only takes effect after an API restart.
+delay_classifier, classifier_version = load_champion_model("flight_delay_classifier")
+delay_regressor, regressor_version = load_champion_model("flight_delay_duration_regressor")
 
 
 class FlightFeatures(BaseModel):
@@ -64,7 +65,14 @@ class FlightFeatures(BaseModel):
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    # Shows which model versions are actually being served.
+    return {
+        "status": "ok",
+        "models": {
+            "flight_delay_classifier": classifier_version,
+            "flight_delay_duration_regressor": regressor_version,
+        },
+    }
 
 
 @app.get("/flights")
