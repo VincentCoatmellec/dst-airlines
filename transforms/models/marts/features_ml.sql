@@ -69,14 +69,19 @@ final as (
         -- School holidays
         case when sh.description is not null then 1 else 0 end as is_school_holiday,
         sh.description as school_holiday_name,
-        sh.duration_days as school_holiday_duration,
+        -- 0 outside holidays: left null, the model would fill it with the
+        -- median duration and treat a regular day as a 16-day holiday.
+        coalesce(sh.duration_days, 0) as school_holiday_duration,
 
         -- Contextual disruption events (news articles matching destination/date)
         case when ev.event_date is not null then 1 else 0 end as has_disruption_event,
 
-        -- Target
-        f.departure_delay_min,
-        f.is_delayed
+        -- Targets. Null = nothing to learn from: upcoming flight (no
+        -- outcome yet), missing delay, or cancelled flight (a delay means
+        -- nothing for a flight that didn't fly). Training drops these rows;
+        -- they stay here so upcoming flights can still be scored.
+        case when f.cancelled = 'Y' then null else f.departure_delay_min end as departure_delay_min,
+        case when f.cancelled = 'Y' then null else f.is_delayed end as is_delayed
 
     from flights f
 
