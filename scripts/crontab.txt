@@ -1,0 +1,26 @@
+# Prod VM schedule (user ubuntu). Every Python job runs in the `jobs`
+# container (see docker-compose.yml), not in the VM's venv.
+#
+# Install (replaces the whole crontab, so back up the current one first):
+#   crontab -l > ~/crontab.backup
+#   crontab /home/ubuntu/dst-airlines/scripts/crontab.txt
+# Roll back:
+#   crontab ~/crontab.backup
+#
+# The image holds a copy of the code: after every git pull, run
+#   docker compose build api
+# or these jobs keep running the previous code.
+
+# m  h  dom mon dow  command
+# --- Daily ingestion (order matters: dbt runs last, on fresh data) ---
+0  5  *   *   *    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs jobs.daily_weather >> /home/ubuntu/logs/weather.log 2>&1
+30 5  *   *   *    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs jobs.daily_flights >> /home/ubuntu/logs/flights.log 2>&1
+0  6  *   *   *    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs jobs.daily_events >> /home/ubuntu/logs/events.log 2>&1
+45 6  *   *   *    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs jobs.daily_weather_forecast >> /home/ubuntu/logs/weather_forecast.log 2>&1
+0  7  *   *   *    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs jobs.fetch_upcoming_flights >> /home/ubuntu/logs/upcoming_flights.log 2>&1
+30 7  *   *   *    cd /home/ubuntu/dst-airlines && docker compose --profile tools run --rm dbt run >> /home/ubuntu/logs/dbt_run.log 2>&1
+
+# --- Weekly ---
+15 5  *   *   1    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs jobs.weekly_holidays >> /home/ubuntu/logs/holidays.log 2>&1
+0  8  *   *   0    cd /home/ubuntu/dst-airlines && docker compose run --rm jobs ml.check_drift >> /home/ubuntu/logs/drift_check.log 2>&1
+0  23 *   *   0    /home/ubuntu/dst-airlines/scripts/backup_db.sh >> /home/ubuntu/logs/backup.log 2>&1
