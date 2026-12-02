@@ -7,8 +7,34 @@ all_flights as (
     select * from {{ ref('stg_flights') }}
 ),
 
-weather as (
+observed_weather as (
     select * from {{ ref('stg_weather') }}
+),
+
+forecast_weather as (
+    select * from {{ ref('stg_weather_forecast') }}
+),
+
+-- One row per hour: the observed weather when it exists, otherwise the
+-- forecast (hours that haven't happened yet, i.e. upcoming flights).
+-- Whole rows, never a mix of observed and forecast columns for one hour.
+weather as (
+    select
+        time, temp, rhum, prcp, wspd, wpgt, pres, coco,
+        is_snow, is_fog, is_storm, is_strong_wind, is_heavy_rain,
+        'observed' as weather_source
+    from observed_weather
+
+    union all
+
+    select
+        time, temp, rhum, prcp, wspd, wpgt, pres, coco,
+        is_snow, is_fog, is_storm, is_strong_wind, is_heavy_rain,
+        'forecast' as weather_source
+    from forecast_weather fw
+    where not exists (
+        select 1 from observed_weather ow where ow.time = fw.time
+    )
 ),
 
 public_holidays as (
@@ -48,7 +74,9 @@ final as (
         coalesce(prev_f.departure_delay_min, 0) as previous_flight_delay_min,
         case when prev_f.id is not null then 1 else 0 end as previous_flight_known,
 
-        -- Weather at departure time
+        -- Weather at departure time ('observed' / 'forecast' / null if
+        -- none: for checking only, not a model feature)
+        w.weather_source,
         w.temp,
         w.rhum,
         w.prcp,
