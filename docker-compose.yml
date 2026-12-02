@@ -43,7 +43,9 @@ services:
     ports:
       - "127.0.0.1:5001:5000"
     environment:
-      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:5001,localhost:5000"
+      # localhost:5002 = the prod UI seen from a laptop through a VS Code
+      # port forward (5001 is often taken there by a local MLflow).
+      MLFLOW_SERVER_ALLOWED_HOSTS: "mlflow:5000,localhost:5001,localhost:5000,localhost:5002"
     depends_on:
       - postgres
     restart: always
@@ -90,6 +92,9 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       MLFLOW_TRACKING_URI: http://mlflow:5000
+      # No git in the image: stops MLflow printing a long "Failed to
+      # import Git" warning on every logged run.
+      GIT_PYTHON_REFRESH: quiet
     entrypoint: ["python", "-m"]
     depends_on:
       - postgres

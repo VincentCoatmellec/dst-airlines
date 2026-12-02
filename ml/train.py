@@ -10,7 +10,6 @@ from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
@@ -42,11 +41,40 @@ def load_features() -> pd.DataFrame:
     )
 
 
-# A few configs to compare, not an exhaustive search.
+# Share of the most recent flights kept aside to evaluate the model.
+TEST_SHARE = 0.2
+
+
+def time_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """ Trains on the oldest days, tests on the most recent ones, like in
+    real life: the model always predicts days it has never seen.
+
+    A random split would put flights of the same day (same weather, same
+    disruptions, same aircraft rotations) on both sides, so the test score
+    would be far too optimistic. Whole days stay on one side. """
+    dates = pd.to_datetime(df["flight_schedule_date"]).dt.date
+    cutoff = dates.sort_values().iloc[int(len(dates) * (1 - TEST_SHARE))]
+    return df[dates < cutoff], df[dates >= cutoff]
+
+
+def train_until(train_df: pd.DataFrame) -> str:
+    """ Last flight day the model learned from, logged to MLflow so
+    ml/compare_models.py can evaluate it on the days after. """
+    return str(pd.to_datetime(train_df["flight_schedule_date"]).dt.date.max())
+
+
+# A few configs to compare, not an exhaustive search. Each one is tried
+# as is and with class_weight="balanced": delayed flights are the
+# minority, and without it the model can score well by almost always
+# answering "on time" (which is what v1 and v2 ended up doing).
 HYPERPARAMETER_CONFIGS = [
-    {"n_estimators": 100, "max_depth": None},
-    {"n_estimators": 200, "max_depth": 10},
-    {"n_estimators": 50, "max_depth": 5},
+    {**params, "class_weight": class_weight}
+    for params in [
+        {"n_estimators": 100, "max_depth": None},
+        {"n_estimators": 200, "max_depth": 10},
+        {"n_estimators": 50, "max_depth": 5},
+    ]
+    for class_weight in [None, "balanced"]
 ]
 
 
@@ -60,7 +88,9 @@ def classification_metrics(y_true, y_pred) -> dict:
     }
 
 
-def build_pipeline(n_estimators: int, max_depth: int | None) -> Pipeline:
+def build_pipeline(
+    n_estimators: int, max_depth: int | None, class_weight: str | None = None
+) -> Pipeline:
     # A pipeline chains preprocessing + model so both travel together as
     # one object (same steps applied at training and at prediction time).
     preprocessor = ColumnTransformer([
@@ -72,7 +102,8 @@ def build_pipeline(n_estimators: int, max_depth: int | None) -> Pipeline:
     return Pipeline([
         ("preprocessor", preprocessor),
         ("classifier", RandomForestClassifier(
-            n_estimators=n_estimators, max_depth=max_depth, random_state=42
+            n_estimators=n_estimators, max_depth=max_depth,
+            class_weight=class_weight, random_state=42,
         )),
     ])
 
@@ -83,15 +114,12 @@ if __name__ == "__main__":
     df = df.dropna(subset=[TARGET])
     df[TARGET] = df[TARGET].astype(int)  # NaNs made it a float column
 
-    # X = the inputs the model sees, y = what it's trying to predict.
-    X = df[CATEGORICAL_FEATURES + NUMERIC_FEATURES]
-    y = df[TARGET]
+    # Oldest days to learn, most recent days to evaluate (see time_split).
+    train_df, test_df = time_split(df)
 
-    # Split so the model is evaluated on rows it never trained on
-    # (otherwise the score would be misleadingly optimistic).
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
-    )
+    # X = the inputs the model sees, y = what it's trying to predict.
+    X_train, y_train = train_df[CATEGORICAL_FEATURES + NUMERIC_FEATURES], train_df[TARGET]
+    X_test, y_test = test_df[CATEGORICAL_FEATURES + NUMERIC_FEATURES], test_df[TARGET]
 
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment(EXPERIMENT_NAME)
@@ -115,6 +143,7 @@ if __name__ == "__main__":
             mlflow.log_params(params)
             mlflow.log_param("n_rows", len(df))
             mlflow.log_param("n_features", len(CATEGORICAL_FEATURES) + len(NUMERIC_FEATURES))
+            mlflow.log_param("train_until", train_until(train_df))
             mlflow.log_metrics(metrics)
             mlflow_sklearn.log_model(
                 pipeline, name="model",
@@ -124,4 +153,6 @@ if __name__ == "__main__":
                 registered_model_name="flight_delay_classifier" if is_best else None,
             )
 
+    print(f"Trained on {len(train_df)} flights up to {train_until(train_df)}, "
+          f"tested on {len(test_df)} later flights")
     print(f"Best config: {best_params} -> {best_metrics}")

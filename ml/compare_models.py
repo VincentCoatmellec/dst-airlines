@@ -3,15 +3,19 @@ the SAME flights, flights that neither version saw during training, and
 promotes the challenger (moves the "champion" alias) only if it wins.
 
 Why not just compare the metrics logged at training time? Each version
-was scored on its own random test split, drawn from the data available
-at the time. Different test sets = scores that can't be compared fairly.
+was scored on its own test set, drawn from the data available at the
+time. Different test sets = scores that can't be compared fairly.
 
 Evaluation window:
-- starts the day after the most recent of the two versions was trained,
-  so neither model has seen those flights;
+- starts the day after the last flight day either version learned from
+  (its "train_until" param, or its registration day for older versions
+  that didn't log it), so neither model has seen those flights;
 - ends at the daily_flights watermark, the last day whose real delays
-  have been fetched. Later flights in features_ml are upcoming flights
-  with no outcome yet (delay shows as 0), so they would bias the scores.
+  have been fetched. Later flights are upcoming: no outcome yet.
+
+Caveat: the window can overlap the days ml/train.py used to pick the
+newest version's config among a few. A slight advantage for it, small
+with only a handful of configs.
 
 Usage:
     python -m ml.compare_models flight_delay_classifier
@@ -61,9 +65,15 @@ MODELS = {
 }
 
 
-def trained_on(client: MlflowClient, name: str, version: str) -> date:
-    """ Day a version was registered, i.e. when its training run ended. """
+def trained_until(client: MlflowClient, name: str, version: str) -> date:
+    """ Last flight day a version learned from. Recent versions log it as
+    the "train_until" run param (ml/train.py keeps the latest days aside
+    for testing). Older versions don't: fall back to the day they were
+    registered, since they could have learned from anything before it. """
     model_version = client.get_model_version(name, version)
+    logged = client.get_run(model_version.run_id).data.params.get("train_until")
+    if logged:
+        return date.fromisoformat(logged)
     return datetime.fromtimestamp(model_version.creation_timestamp / 1000).date()
 
 
@@ -106,7 +116,9 @@ if __name__ == "__main__":
     if challenger == champion:
         raise SystemExit(f"v{challenger} is already the champion: nothing to compare.")
 
-    eval_start = max(trained_on(client, name, champion), trained_on(client, name, challenger))
+    eval_start = max(
+        trained_until(client, name, champion), trained_until(client, name, challenger)
+    )
     eval_end = get_watermark("daily_flights")
     if eval_end is None:
         raise SystemExit("No daily_flights watermark: can't tell which flights have real outcomes.")
