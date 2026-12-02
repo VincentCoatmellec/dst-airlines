@@ -8,11 +8,17 @@ from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-from ml.train import CATEGORICAL_FEATURES, MLFLOW_TRACKING_URI, NUMERIC_FEATURES, load_features
+from ml.train import (
+    CATEGORICAL_FEATURES,
+    MLFLOW_TRACKING_URI,
+    NUMERIC_FEATURES,
+    load_features,
+    time_split,
+    train_until,
+)
 
 EXPERIMENT_NAME = "flight_delay_duration_prediction"
 
@@ -54,13 +60,10 @@ if __name__ == "__main__":
     # Cancelled/diverted flights have no delay duration to train on.
     df = df.dropna(subset=[TARGET])
 
-    X = df[CATEGORICAL_FEATURES + NUMERIC_FEATURES]
-    y = df[TARGET]
-
-    # Split so the model is evaluated on rows it never trained on.
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42
-    )
+    # Oldest days to learn, most recent days to evaluate (see time_split).
+    train_df, test_df = time_split(df)
+    X_train, y_train = train_df[CATEGORICAL_FEATURES + NUMERIC_FEATURES], train_df[TARGET]
+    X_test, y_test = test_df[CATEGORICAL_FEATURES + NUMERIC_FEATURES], test_df[TARGET]
 
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
     mlflow.set_experiment(EXPERIMENT_NAME)
@@ -82,6 +85,7 @@ if __name__ == "__main__":
             mlflow.log_params(params)
             mlflow.log_param("n_rows", len(df))
             mlflow.log_param("n_features", len(CATEGORICAL_FEATURES) + len(NUMERIC_FEATURES))
+            mlflow.log_param("train_until", train_until(train_df))
             mlflow.log_metrics(metrics)
             mlflow_sklearn.log_model(
                 pipeline, name="model",
@@ -89,4 +93,6 @@ if __name__ == "__main__":
                 registered_model_name="flight_delay_duration_regressor" if is_best else None,
             )
 
+    print(f"Trained on {len(train_df)} flights up to {train_until(train_df)}, "
+          f"tested on {len(test_df)} later flights")
     print(f"Best config: {best_params} -> {best_metrics}")
