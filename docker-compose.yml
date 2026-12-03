@@ -76,6 +76,22 @@ services:
       - mlflow
     restart: always
 
+  # Demo page (Streamlit): pick an upcoming flight, see its delay risk.
+  # Only talks to the API. Bound to 127.0.0.1 like the other services:
+  # reach it through an SSH / VS Code port forward of 8501.
+  ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    container_name: ui_vols
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      - api
+    restart: always
+
   # Runs one Python module (ingestion job or ML script) then exits.
   # Not a long-running service: started on demand, e.g. by cron:
   #   docker compose run --rm jobs jobs.daily_flights
