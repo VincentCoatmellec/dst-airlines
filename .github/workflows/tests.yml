@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Lets deploy.yml run the tests before deploying.
+  workflow_call:
 
 jobs:
   pytest:
